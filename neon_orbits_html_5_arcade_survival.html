@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Orbits</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: black; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: white; }
+    canvas { display: block; margin: auto; background: radial-gradient(circle at center, #0a0a0a, #000000); }
+    .ui {
+      position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 20px; align-items: center;
+      padding: 8px 16px; border-radius: 12px;
+      background: rgba(0,0,0,0.4); backdrop-filter: blur(6px);
+      box-shadow: 0 0 12px rgba(0,255,255,0.4);
+    }
+    .ui .stat { font-size: 18px; font-weight: 600; }
+    .ui button { background: linear-gradient(135deg, #0ff, #08f);
+      border: none; padding: 6px 14px; border-radius: 8px;
+      font-size: 14px; font-weight: bold; color: black; cursor: pointer;
+      box-shadow: 0 0 6px rgba(0,255,255,0.6); transition: all 0.2s; }
+    .ui button:hover { transform: translateY(-2px); box-shadow: 0 0 12px rgba(0,255,255,0.9); }
+    .center-overlay {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.6); padding: 20px 30px; border-radius: 16px;
+      text-align: center; box-shadow: 0 0 20px rgba(0,255,255,0.6);
+      display: none;
+    }
+    .center-overlay h1 { font-size: 28px; margin-bottom: 10px; color: #0ff; }
+    .center-overlay button { margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="ui">
+    <div class="stat">❤ <span id="health">3</span></div>
+    <div class="stat">⚡ <span id="orbs">0</span></div>
+    <div class="stat">🏆 <span id="score">0</span></div>
+    <button id="pauseBtn">Pause</button>
+  </div>
+  <div class="center-overlay" id="gameOver">
+    <h1>Game Over</h1>
+    <p>Your Score: <span id="finalScore"></span></p>
+    <button onclick="restartGame()">Restart</button>
+  </div>
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    let w, h;
+    function resize(){ canvas.width = window.innerWidth; canvas.height = window.innerHeight; w = canvas.width; h = canvas.height; }
+    window.addEventListener('resize', resize); resize();
+
+    // Player
+    const player = { x: w/2, y: h/2, r: 12, speed: 4, dx: 0, dy: 0, color: '#0ff', dashCooldown: 0, dashReady: true };
+
+    // Enemies
+    let enemies = [];
+    function spawnEnemy(){
+      let side = Math.floor(Math.random()*4);
+      let x, y;
+      if(side===0){x=0; y=Math.random()*h;} // left
+      if(side===1){x=w; y=Math.random()*h;} // right
+      if(side===2){x=Math.random()*w; y=0;} // top
+      if(side===3){x=Math.random()*w; y=h;} // bottom
+      enemies.push({x,y,r:10+Math.random()*10,speed:1.5+Math.random()*1.5,color:'hsl('+Math.random()*360+',100%,50%)'});
+    }
+    function resetGame(){
+      player.x=w/2; player.y=h/2; player.dx=player.dy=0;
+      enemies=[];
+      score=0; health=3; orbs=0;
+      for(let i=0;i<5;i++) spawnEnemy(); // ensure enemies spawn at start
+    }
+
+    // Game variables
+    let keys={}, score=0, health=3, orbs=0, gameOver=false;
+
+    document.addEventListener('keydown',e=>{keys[e.key]=true;});
+    document.addEventListener('keyup',e=>{keys[e.key]=false;});
+
+    function update(){
+      if(gameOver) return;
+      if(keys['ArrowUp']||keys['w']) player.dy=-player.speed;
+      else if(keys['ArrowDown']||keys['s']) player.dy=player.speed;
+      else player.dy=0;
+      if(keys['ArrowLeft']||keys['a']) player.dx=-player.speed;
+      else if(keys['ArrowRight']||keys['d']) player.dx=player.speed;
+      else player.dx=0;
+
+      player.x+=player.dx;
+      player.y+=player.dy;
+
+      // Clamp
+      player.x=Math.max(player.r,Math.min(w-player.r,player.x));
+      player.y=Math.max(player.r,Math.min(h-player.r,player.y));
+
+      // Spawn enemies over time
+      if(Math.random()<0.02) spawnEnemy();
+
+      enemies.forEach(e=>{
+        let angle=Math.atan2(player.y-e.y,player.x-e.x);
+        e.x+=Math.cos(angle)*e.speed;
+        e.y+=Math.sin(angle)*e.speed;
+        // collision
+        let dx=player.x-e.x, dy=player.y-e.y;
+        if(Math.hypot(dx,dy)<player.r+e.r){
+          health--; e.dead=true;
+          if(health<=0) endGame();
+        }
+      });
+      enemies=enemies.filter(e=>!e.dead);
+
+      score++;
+      document.getElementById("health").textContent=health;
+      document.getElementById("orbs").textContent=orbs;
+      document.getElementById("score").textContent=score;
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,w,h);
+      // player
+      ctx.beginPath();
+      ctx.arc(player.x,player.y,player.r,0,Math.PI*2);
+      ctx.fillStyle=player.color;
+      ctx.shadowBlur=20; ctx.shadowColor=player.color;
+      ctx.fill(); ctx.shadowBlur=0;
+
+      // enemies
+      enemies.forEach(e=>{
+        ctx.beginPath();
+        ctx.arc(e.x,e.y,e.r,0,Math.PI*2);
+        ctx.fillStyle=e.color;
+        ctx.shadowBlur=15; ctx.shadowColor=e.color;
+        ctx.fill(); ctx.shadowBlur=0;
+      });
+    }
+
+    function loop(){
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function endGame(){
+      gameOver=true;
+      document.getElementById("finalScore").textContent=score;
+      document.getElementById("gameOver").style.display='block';
+    }
+
+    function restartGame(){
+      gameOver=false;
+      document.getElementById("gameOver").style.display='none';
+      resetGame();
+    }
+
+    resetGame();
+    loop();
+  </script>
+</body>
+</html>
